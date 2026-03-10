@@ -1,4 +1,4 @@
-FROM docker.tools.irn.internal/base/java-sdk:1.0.0 AS build
+FROM docker.tools.irn.internal/base/java-sdk:1.0.1 AS build
 WORKDIR /app
 
 COPY pom.xml ./
