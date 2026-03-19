@@ -13,6 +13,7 @@ variables:
   IMAGE_NAME_FULL: "$REGISTRY_URL/$CI_PROJECT/$IMAGE_NAME"
   IMAGE_TAG: latest
 
+
 stages:
   - build
   - manifest
