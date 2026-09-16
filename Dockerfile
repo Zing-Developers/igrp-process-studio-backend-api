@@ -1,4 +1,4 @@
-FROM docker.tools.irn.internal/base/java-sdk:1.0.1 AS build
+FROM docker.tools.irn.internal/base/java-sdk:latest AS build
 WORKDIR /app
 
 COPY pom.xml ./
@@ -7,7 +7,7 @@ RUN mvn -B -q dependency:go-offline
 COPY src ./src
 RUN mvn -B -DskipTests clean package && ls -lh target
 
-FROM docker.tools.irn.internal/base/java-jre:1.0.0
+FROM docker.tools.irn.internal/base/java-jre:latest
 WORKDIR /app
 
 COPY --from=build --chown=javauser:javauser /app/target/*.jar /app/app.jar

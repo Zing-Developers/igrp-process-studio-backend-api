@@ -1,0 +1,180 @@
+package cv.igrp.platform.process_manager_studio.shared.security.m2m;
+
+import cv.igrp.framework.process.runtime.auth.core.adapter.PermissionFormat;
+import cv.igrp.platform.process_manager_studio.shared.infrastructure.persistence.entity.M2mApiKeyEntity;
+import cv.igrp.platform.process_manager_studio.shared.infrastructure.persistence.repository.M2mApiKeyEntityRepository;
+import cv.igrp.platform.process_manager_studio.shared.application.dto.M2mKeySummaryDTO;
+import cv.igrp.platform.process_manager_studio.project.application.dto.UserProfileDTO;
+import cv.igrp.platform.process_manager_studio.shared.security.AuditPrincipals;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Stream;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+/**
+ * Management operations over M2M API keys (docs/SPEC_M2M_AUTHORIZATION.md §6.2). Super-admin only —
+ * enforced at the route gate in SecurityConfig, structurally out of reach of any M2M key.
+ */
+@Service
+public class M2mKeyService {
+
+  // Credential lifecycle events are first-order security audit records: one structured line per
+  // mutation (key-values become OTLP log attributes). Never the plaintext key, never the email.
+  private static final Logger LOGGER = LoggerFactory.getLogger(M2mKeyService.class);
+
+  private static final Pattern CLIENT_NAME_FORMAT = Pattern.compile("^[a-z0-9._-]+$");
+
+  private final M2mApiKeyEntityRepository repository;
+  private final M2mKeyCodec codec;
+  private final AuditPrincipals principals;
+  private final Duration rotateGrace;
+
+  // Audit users follow the platform pattern: raw principal string + enriched profile (null when
+  // no IAM profile row matches).
+  public record CreatedKey(UUID id, String clientName, String plaintextKey, String createdBy,
+                           UserProfileDTO userProfileCreatedBy) { }
+
+  public M2mKeyService(M2mApiKeyEntityRepository repository,
+                       M2mKeyCodec codec,
+                       AuditPrincipals principals,
+                       @Value("${igrp.authorization.m2m.rotate-grace:7d}") Duration rotateGrace) {
+    this.repository = repository;
+    this.codec = codec;
+    this.principals = principals;
+    this.rotateGrace = rotateGrace;
+  }
+
+  @Transactional
+  public CreatedKey create(String clientName, List<String> permissions, String email,
+                           Instant expiresAt, String createdBy) {
+
+    if (clientName == null || !CLIENT_NAME_FORMAT.matcher(clientName).matches()) {
+      throw new IllegalArgumentException("client_name must be a slug (lowercase letters, digits, . _ -)");
+    }
+    if (permissions == null || permissions.isEmpty()) {
+      throw new IllegalArgumentException("at least one permission is required");
+    }
+    for (String permission : permissions) {
+      // MODULE:action only, never a role or group (M-11): the framework's gate, shared with the email mapping
+      if (!PermissionFormat.isValid(permission)) {
+        LOGGER.atWarn()
+            .addKeyValue("event", "m2m_key_permission_rejected")
+            .addKeyValue("m2m.client_name", clientName)
+            .addKeyValue("m2m.permission", String.valueOf(permission))
+            .addKeyValue("enduser.id", createdBy)
+            .log("M2M key creation rejected for client [{}]: invalid permission [{}]", clientName, permission);
+        throw new IllegalArgumentException(
+            "invalid permission '" + permission + "': expected MODULE:action (roles are not allowed)");
+      }
+    }
+
+    final var plaintext = codec.newKey();
+    final var entity = new M2mApiKeyEntity();
+    entity.setId(UUID.randomUUID());
+    entity.setClientName(clientName);
+    entity.setKeyPrefix(codec.prefixOf(plaintext));
+    entity.setKeyHash(codec.hash(plaintext));
+    entity.setPermissions(String.join(",", permissions.stream().map(String::trim).toList()));
+    entity.setEmail(email);
+    entity.setActive(true);
+    entity.setExpiresAt(expiresAt);
+    entity.setCreatedBy(createdBy);
+    entity.setCreatedAt(Instant.now());
+    entity.setUpdatedAt(entity.getCreatedAt());
+    entity.setUpdatedBy(createdBy);
+    repository.save(entity);
+
+    LOGGER.atInfo()
+        .addKeyValue("event", "m2m_key_created")
+        .addKeyValue("m2m.key_id", entity.getId().toString())
+        .addKeyValue("m2m.client_name", clientName)
+        .addKeyValue("m2m.key_prefix", entity.getKeyPrefix())
+        .addKeyValue("enduser.id", createdBy)
+        .log("M2M key created for client [{}] (prefix {})", clientName, entity.getKeyPrefix());
+
+    return new CreatedKey(entity.getId(), clientName, plaintext, createdBy, principals.profileOf(createdBy));
+  }
+
+  @Transactional(readOnly = true)
+  public List<M2mKeySummaryDTO> list() {
+    final var entities = repository.findAll();
+    final var principals = entities.stream()
+        .flatMap(e -> Stream.of(e.getCreatedBy(), e.getRevokedBy(), e.getUpdatedBy()))
+        .filter(Objects::nonNull)
+        .collect(Collectors.toSet());
+    final var profiles = this.principals.profilesOf(principals);
+    return entities.stream()
+        .map(e -> new M2mKeySummaryDTO(e.getId(), e.getClientName(), e.getKeyPrefix(), e.getPermissions(),
+            e.getEmail(), e.isActive(), AuditPrincipals.local(e.getExpiresAt()), AuditPrincipals.local(e.getCreatedAt()), e.getCreatedBy(),
+            profiles.get(e.getCreatedBy()), AuditPrincipals.local(e.getLastUsedAt()), AuditPrincipals.local(e.getRevokedAt()),
+            e.getRevokedBy(), profiles.get(e.getRevokedBy()),
+            AuditPrincipals.local(e.getUpdatedAt()), e.getUpdatedBy(), profiles.get(e.getUpdatedBy())))
+        .toList();
+  }
+
+  @Transactional
+  public void revoke(UUID id, String revokedBy) {
+    final var entity = repository.findById(id)
+        .orElseThrow(() -> new IllegalArgumentException("m2m key not found: " + id));
+    entity.setActive(false);
+    entity.setRevokedAt(Instant.now());
+    entity.setRevokedBy(revokedBy);
+    entity.setUpdatedAt(entity.getRevokedAt());
+    entity.setUpdatedBy(revokedBy);
+    repository.save(entity);
+
+    LOGGER.atInfo()
+        .addKeyValue("event", "m2m_key_revoked")
+        .addKeyValue("m2m.key_id", entity.getId().toString())
+        .addKeyValue("m2m.client_name", entity.getClientName())
+        .addKeyValue("m2m.key_prefix", entity.getKeyPrefix())
+        .addKeyValue("enduser.id", revokedBy)
+        .log("M2M key revoked for client [{}] (prefix {}) — effective immediately", entity.getClientName(), entity.getKeyPrefix());
+  }
+
+  /**
+   * Issues a fresh key for the same client/permissions and stamps the old one with a forced expiry
+   * ({@code now + rotate-grace}) so the overlap cannot live forever (M-18).
+   */
+  @Transactional
+  public CreatedKey rotate(UUID id, String createdBy) {
+    final var old = repository.findById(id)
+        .orElseThrow(() -> new IllegalArgumentException("m2m key not found: " + id));
+
+    final var replacement = create(
+        old.getClientName(),
+        List.of(old.getPermissions().split(",")),
+        old.getEmail(),
+        null,
+        createdBy);
+
+    old.setExpiresAt(Instant.now().plus(rotateGrace));
+    old.setUpdatedAt(Instant.now());
+    old.setUpdatedBy(createdBy);
+    repository.save(old);
+
+    LOGGER.atInfo()
+        .addKeyValue("event", "m2m_key_rotated")
+        .addKeyValue("m2m.key_id", replacement.id().toString())
+        .addKeyValue("m2m.replaced_key_id", old.getId().toString())
+        .addKeyValue("m2m.client_name", old.getClientName())
+        .addKeyValue("m2m.old_key_expires_at", old.getExpiresAt().toString())
+        .addKeyValue("enduser.id", createdBy)
+        .log("M2M key rotated for client [{}]: old key (prefix {}) expires at {}", old.getClientName(), old.getKeyPrefix(), old.getExpiresAt());
+
+    return replacement;
+  }
+
+}
