@@ -246,4 +246,17 @@ public class ProcessDefinition {
     this.state = ProcessDefinitionState.DELETED;
 
   }
+
+  private AuditTrail audit;
+
+  public void setAudit(AuditTrail audit) {
+    this.audit = audit;
+  }
+
+  // The owning project's labels, resolved from the entity graph on rebuild (null on fresh models)
+  private ProjectRef project;
+
+  public void setProject(ProjectRef project) {
+    this.project = project;
+  }
 }

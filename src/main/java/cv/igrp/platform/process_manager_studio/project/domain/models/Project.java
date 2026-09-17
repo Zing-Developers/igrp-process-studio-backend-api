@@ -139,4 +139,10 @@ public class Project {
         .collect(Collectors.toList());
   }
 
+
+  private AuditTrail audit;
+
+  public void setAudit(AuditTrail audit) {
+    this.audit = audit;
+  }
 }

@@ -18,7 +18,10 @@ import java.util.List;
 
 
 @IgrpDTO
-public class ProjectResponseDTO  {
+// Audit user follows the platform pattern: raw principal string + enriched IAM profile (nullable).
+// NOTE for iGRP Studio model owners: mirror these four fields in the generator model so a
+// regeneration does not drop them.
+public class ProjectResponseDTO implements cv.igrp.platform.process_manager_studio.shared.security.AuditedResponse {
 
 
 
@@ -38,6 +41,18 @@ public class ProjectResponseDTO  {
 
 
   private String appCode ;
+
+  private String createdBy ;
+
+  private String lastModifiedBy ;
+
+  private java.time.LocalDateTime createdAt ;
+
+  private java.time.LocalDateTime updatedAt ;
+
+  private cv.igrp.platform.process_manager_studio.project.application.dto.UserProfileDTO userProfileCreatedBy ;
+
+  private cv.igrp.platform.process_manager_studio.project.application.dto.UserProfileDTO userProfileLastModifiedBy ;
 
   @Valid
   private List<ProcessDefinitionResponseDTO> processDefinitions = new ArrayList<>();
