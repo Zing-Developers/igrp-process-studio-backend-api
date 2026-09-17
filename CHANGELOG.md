@@ -1,3 +1,18 @@
+# [1.1.0](https://gitlab.tools.irn.internal/plataforma-de-registos/backoffice-componentes-transversais/igrp-process-studio-backend/compare/v1.0.0...v1.1.0) (2026-09-17)
+
+
+### Bug Fixes
+
+* audit user filled in every profile; dates serialize as ISO, not arrays ([1731319](https://gitlab.tools.irn.internal/plataforma-de-registos/backoffice-componentes-transversais/igrp-process-studio-backend/commit/17313193486db66f713448a7af6c5777389e4880))
+* auditor honours the configured principal claim, not a hardcoded sub ([bf3422e](https://gitlab.tools.irn.internal/plataforma-de-registos/backoffice-componentes-transversais/igrp-process-studio-backend/commit/bf3422eb3228619dbdbec641f922041bc07856d7))
+
+
+### Features
+
+* audit trio (time, user, profile) on every audited API; project summary on process definitions ([5c06d75](https://gitlab.tools.irn.internal/plataforma-de-registos/backoffice-componentes-transversais/igrp-process-studio-backend/commit/5c06d75b0169d7e5f8b0a125e4cdc58ac66fd7da))
+* **m2m:** auditable auth logging in DbM2mKeyResolver ([53e0af8](https://gitlab.tools.irn.internal/plataforma-de-registos/backoffice-componentes-transversais/igrp-process-studio-backend/commit/53e0af84813662d7ca802e37904cdfb68e25a036))
+* **m2m:** updated_at/updated_by audit pair and platform-consistent datetimes ([cd4769f](https://gitlab.tools.irn.internal/plataforma-de-registos/backoffice-componentes-transversais/igrp-process-studio-backend/commit/cd4769f8270dac175537647a5389d9b6c7bb0cc1))
+
 # 1.0.0 (2026-06-15)
 
 
