@@ -18,7 +18,7 @@ import java.util.List;
 
 
 @IgrpDTO
-public class ProjectResponseLigthDTO  {
+public class ProjectResponseLigthDTO implements cv.igrp.platform.process_manager_studio.shared.security.AuditedResponse {
 
 
 
@@ -38,6 +38,18 @@ public class ProjectResponseLigthDTO  {
 
 
   private String appCode ;
+
+  private String createdBy ;
+
+  private String lastModifiedBy ;
+
+  private java.time.LocalDateTime createdAt ;
+
+  private java.time.LocalDateTime updatedAt ;
+
+  private cv.igrp.platform.process_manager_studio.project.application.dto.UserProfileDTO userProfileCreatedBy ;
+
+  private cv.igrp.platform.process_manager_studio.project.application.dto.UserProfileDTO userProfileLastModifiedBy ;
 
   @Valid
   private List<ProcessDefinitionResponseLightDTO> processDefinitions = new ArrayList<>();

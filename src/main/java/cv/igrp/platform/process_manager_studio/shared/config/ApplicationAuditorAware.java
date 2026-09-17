@@ -1,43 +1,53 @@
 package cv.igrp.platform.process_manager_studio.shared.config;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.AuditorAware;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.util.Optional;
 
+/**
+ * Audits the configured principal claim ({@code igrp.security.principal-claim-name}) — the same
+ * identity used by task operations and the M2M endpoints, in both apps. The human-readable display
+ * comes from the userProfile* enrichment, which resolves by sub or email.
+ */
 public class ApplicationAuditorAware implements AuditorAware<String> {
 
-  @Value("${spring.profiles.active}")
-  private String activeProfile;
+  private static final String SYSTEM_FALLBACK = "system";
 
   @Override
   public Optional<String> getCurrentAuditor() {
-    var preferredUsername = getPreferredUsername();
-    return Optional.of(preferredUsername);
-    }
+    return Optional.of(getCurrentUserName());
+  }
 
-    /**
-    * Retrieves the preferred username from the JWT token in the security context.
-    *
-    * @return preferred username
-    * @throws IllegalStateException if the JWT token is not found in the security context
-    */
-    public String getPreferredUsername() {
+  /**
+   * @return the authentication name (the configured principal claim; {@code m2m:<client>} for M2M
+   * callers), the JWT {@code sub} when that claim is missing from the token, or {@code "system"}
+   * for unauthenticated calls such as server-generated records
+   */
+  public String getCurrentUserName() {
 
-    if ("development".equals(activeProfile) || "staging".equals(activeProfile)) {
-    return "";
-    }
-
-    var authentication = SecurityContextHolder.getContext().getAuthentication();
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
     if (authentication == null || !authentication.isAuthenticated()
-    || "anonymousUser".equals(authentication.getPrincipal())) {
-    // Fallback when no user is authenticated (e.g., server-generated records)
-    return "system";
+        || "anonymousUser".equals(authentication.getPrincipal())) {
+      return SYSTEM_FALLBACK;
     }
 
-    return authentication.getName();
+    String name = authentication.getName();
+    if (name != null && !name.isBlank()) {
+      return name;
     }
 
+    if (authentication instanceof JwtAuthenticationToken jwtAuth) {
+      String sub = jwtAuth.getToken().getSubject();
+      if (sub != null && !sub.isBlank()) {
+        return sub;
+      }
     }
+
+    return SYSTEM_FALLBACK;
+  }
+
+}

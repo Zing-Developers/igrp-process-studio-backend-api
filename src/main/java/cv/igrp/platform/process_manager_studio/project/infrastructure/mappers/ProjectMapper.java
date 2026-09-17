@@ -64,7 +64,7 @@ public class ProjectMapper {
             .map(processDefinitionMapper::toDomain)
             .toList();
 
-    return Project.rebuild(
+    var project = Project.rebuild(
         ProjectId.of(entity.getId()),
         entity.getCode(),
         entity.getName(),
@@ -73,6 +73,8 @@ public class ProjectMapper {
         entity.getAppCode(),
         processDefinitions
     );
+    project.setAudit(AuditMapping.trail(entity));
+    return project;
   }
 
   public ProjectResponseDTO toResponseDTO(Project project) {
@@ -85,11 +87,17 @@ public class ProjectMapper {
     dto.setDescription(project.getDescription());
     dto.setActive(project.isActive());
     dto.setAppCode(project.getAppCode());
+    AuditMapping.apply(dto, project.getAudit());
 
     if (project.getProcessDefinitions() != null) {
 
       List<ProcessDefinitionResponseDTO> processDefinitionDTOs = project.getAllProcessAndLastestForProcessKey().stream()
-          .map(pd -> processDefinitionMapper.toResponseDTO(pd, false))
+          .map(pd -> {
+            // nested inside its own project: don't repeat the project
+            var pdDto = processDefinitionMapper.toResponseDTO(pd, false);
+            pdDto.setProject(null);
+            return pdDto;
+          })
           .collect(Collectors.toList());
       dto.setProcessDefinitions(processDefinitionDTOs);
     } else {
@@ -109,11 +117,17 @@ public class ProjectMapper {
     dto.setDescription(project.getDescription());
     dto.setActive(project.isActive());
     dto.setAppCode(project.getAppCode());
+    AuditMapping.apply(dto, project.getAudit());
 
     if (project.getProcessDefinitions() != null) {
 
       List<ProcessDefinitionResponseDTO> processDefinitionDTOs = project.getLatestPublishedProcesses().stream()
-          .map(pd -> processDefinitionMapper.toResponseDTO(pd, false))
+          .map(pd -> {
+            // nested inside its own project: don't repeat the project
+            var pdDto = processDefinitionMapper.toResponseDTO(pd, false);
+            pdDto.setProject(null);
+            return pdDto;
+          })
           .collect(Collectors.toList());
       dto.setProcessDefinitions(processDefinitionDTOs);
     } else {
@@ -134,11 +148,16 @@ public class ProjectMapper {
     dto.setDescription(project.getDescription());
     dto.setActive(project.isActive());
     dto.setAppCode(project.getAppCode());
+    AuditMapping.apply(dto, project.getAudit());
 
     if (project.getProcessDefinitions() != null) {
 
       var processDefinitionDTOs = project.getAllProcessAndLastestForProcessKey().stream()
-          .map(processDefinitionMapper::toResponseDTOLight)
+          .map(pd -> {
+            var pdDto = processDefinitionMapper.toResponseDTOLight(pd);
+            pdDto.setProject(null);
+            return pdDto;
+          })
           .collect(Collectors.toList());
       dto.setProcessDefinitions(processDefinitionDTOs);
     } else {

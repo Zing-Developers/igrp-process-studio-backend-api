@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 
 
 @IgrpDTO
-public class ProcessDefinitionResponseLightDTO {
+public class ProcessDefinitionResponseLightDTO implements cv.igrp.platform.process_manager_studio.shared.security.AuditedResponse {
 
 
 
@@ -23,6 +23,9 @@ public class ProcessDefinitionResponseLightDTO {
 
 
   private String projectId ;
+
+  // Owning project's labels; null when this definition is nested inside its project's response
+  private ProjectSummaryDTO project ;
 
 
   private String processKey ;
@@ -50,5 +53,17 @@ public class ProcessDefinitionResponseLightDTO {
 
 
   private String deploymentDate ;
+
+  private String createdBy ;
+
+  private String lastModifiedBy ;
+
+  private java.time.LocalDateTime createdAt ;
+
+  private java.time.LocalDateTime updatedAt ;
+
+  private cv.igrp.platform.process_manager_studio.project.application.dto.UserProfileDTO userProfileCreatedBy ;
+
+  private cv.igrp.platform.process_manager_studio.project.application.dto.UserProfileDTO userProfileLastModifiedBy ;
 
 }
